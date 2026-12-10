@@ -107,7 +107,18 @@ mq_recv(void *t)
                 if(close_tuner(tdata) != 0)
                     return NULL;
 
-                tune(channel, tdata, NULL);
+                /* ISDB-C と J.83B に対応するデバイスは1つのデバイスファイルで複数の放送方式を扱うため、切り替えの前後どちらかが
+                 * ISDB-C か J.83B なら、自動選択ではなく --device で指定したデバイスを開き直す */
+                tune(channel, tdata,
+                     (IS_PTXT_CHTYPE(tdata->table->type) || IS_PTXT_CHTYPE(current_type)) ? tdata->device : NULL);
+            } else if (IS_PTXT_CHTYPE(tdata->table->type)) {
+                int err = tune_ptxt(tdata->tfd, tdata->table);
+
+                if(err < 0) {
+                    print_ptxt_error(err, tdata->table, tdata->device);
+                    goto CHECK_TIME_TO_ADD;
+                }
+                calc_cn(tdata->tfd, tdata->table->type, FALSE);
             } else {
                 /* SET_CHANNEL only */
                 const FREQUENCY freq = {
