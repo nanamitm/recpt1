@@ -68,6 +68,21 @@ void read_line(int socket, char *p){
 }
 
 
+/* recpt1ctl での選局の切り替えに失敗して、録画を途中で終えたか
+ * 書き込みは mq_recv() のスレッドだけで行い、main() はそのスレッドを pthread_join() してから読む */
+static boolean channel_change_failed = FALSE;
+
+/* 選局の切り替えでは受信を止めてから選局し直すため、失敗すると受信が止まったまま録画時間の終わりまで何も書き出されない
+ * 録画ソフトが失敗を判断できるよう、書き出しの失敗と同じく SIGUSR2 で録画を終え、終了コードを 1 にする */
+static void *
+fail_channel_change(thread_data *tdata)
+{
+    channel_change_failed = TRUE;
+    fprintf(stderr, "Channel change failed. Stopping.\n");
+    pthread_kill(tdata->signal_thread, SIGUSR2);
+    return NULL;
+}
+
 /* will be ipc message receive thread */
 void *
 mq_recv(void *t)
@@ -105,18 +120,19 @@ mq_recv(void *t)
             if (tdata->table->type != current_type) {
                 /* re-open device */
                 if(close_tuner(tdata) != 0)
-                    return NULL;
+                    return fail_channel_change(tdata);
 
                 /* ISDB-C と J.83B に対応するデバイスは1つのデバイスファイルで複数の放送方式を扱うため、切り替えの前後どちらかが
                  * ISDB-C か J.83B なら、自動選択ではなく --device で指定したデバイスを開き直す */
-                tune(channel, tdata,
-                     (IS_PTXT_CHTYPE(tdata->table->type) || IS_PTXT_CHTYPE(current_type)) ? tdata->device : NULL);
+                if(tune(channel, tdata,
+                        (IS_PTXT_CHTYPE(tdata->table->type) || IS_PTXT_CHTYPE(current_type)) ? tdata->device : NULL) != 0)
+                    return fail_channel_change(tdata);
             } else if (IS_PTXT_CHTYPE(tdata->table->type)) {
                 int err = tune_ptxt(tdata->tfd, tdata->table);
 
                 if(err < 0) {
                     print_ptxt_error(err, tdata->table, tdata->device);
-                    goto CHECK_TIME_TO_ADD;
+                    return fail_channel_change(tdata);
                 }
                 calc_cn(tdata->tfd, tdata->table->type, FALSE);
             } else {
@@ -127,14 +143,14 @@ mq_recv(void *t)
                 };
                 if(ioctl(tdata->tfd, SET_CHANNEL, &freq) < 0) {
                     fprintf(stderr, "Cannot tune to the specified channel\n");
-                    goto CHECK_TIME_TO_ADD;
+                    return fail_channel_change(tdata);
                 }
                 calc_cn(tdata->tfd, tdata->table->type, FALSE);
             }
             /* restart recording */
             if(ioctl(tdata->tfd, START_REC, 0) < 0) {
                 fprintf(stderr, "Tuner cannot start recording\n");
-                return NULL;
+                return fail_channel_change(tdata);
             }
         }
 
@@ -1050,6 +1066,11 @@ main(int argc, char **argv)
                 }
                 else {
                     free(bufptr);
+                    /* 0 以下が返るのは、recpt1ctl での選局の切り替えで受信を止めている間か、開き直す間 (EBADF) で、read() は待たずに戻る
+                     * 待たずに読み直すと毎秒数万回の read() で CPU を使い続けるため、少し待つ
+                     * px4_drv は受信の開始後に read() が呼ばれるまで TS を書き込まないため、待ち時間は開始直後の TS を捨てる時間にもなり、
+                     * 30Mbps でも 2ms 分 (約 7.5KB) にとどめる */
+                    usleep(2000);
                     continue;
                 }
             }
@@ -1127,6 +1148,6 @@ main(int argc, char **argv)
         }
 
         if(!use_http)    // http-server add
-            return tuner_read_error ? 1 : 0;
+            return (tuner_read_error || channel_change_failed) ? 1 : 0;
     }    // http-server add
 }
