@@ -1020,6 +1020,14 @@ main(int argc, char **argv)
                 break;
             }
             bufptr->size = read(tdata.tfd, bufptr->buffer, MAX_READ_SIZE);
+            /* 切断後の EIO と ENODEV は回復しないため、読み直さずに録画を終える。選局の切り替えでデバイスを開き直す間の EBADF は一時的なため読み直す */
+            if(bufptr->size < 0 && (errno == EIO || errno == ENODEV)) {
+                fprintf(stderr, "Tuner read error: %s. Stopping.\n", strerror(errno));
+                free(bufptr);
+                f_exit = TRUE;
+                enqueue(p_queue, NULL);
+                break;
+            }
             if(bufptr->size <= 0) {
                 if((cur_time - tdata.start_time) >= tdata.recsec && !tdata.indefinite) {
                     f_exit = TRUE;
