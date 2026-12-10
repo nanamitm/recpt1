@@ -1,12 +1,16 @@
 # recpt1
 
+このリポジトリは、[recpt1(hendecarows)][link_hendecarows]のフォークです。
+hendecarows版の変更に加え、[このフォークでの変更](#このフォークでの変更)を含みます。
+
+## hendecarows版の変更
+
 [recpt1(STZ版)][link_recpt1]に対して以下の変更をしたものです。
 
 * `driver/pt1_ioctl.h` からpx4_drvに付属の`ptx_ioctl.h`に変更
 * チャンネル変更時に`ioctl(PTX_SET_SYSTEM_MODE)`を実行
 * BS放送に対するTSID選局に対応
 * libdvbv5形式のISDB-Sチャンネルファイルに対応
-* ISDB-C (トランスモジュレーション方式 CATV) と J.83 Annex B (スカパー！プレミアムサービス光) の選局に対応
 
 TSIDによる選局対応は[recpt1(otya128)][link_otya128]、libdvbv5形式への対応は[ini][link_inilib]で行いました。
 
@@ -26,6 +30,12 @@ httpサーバーやrecpt1ctlでは使用できません。
 recpt1 --device /dev/pxm1urvideo0 --dvbv5 /usr/local/etc/dvbv5/dvbv5_channels_isdbs.conf BS01_0 10 a.ts
 ```
 
+## このフォークでの変更
+
+* ISDB-C (トランスモジュレーション方式 CATV) と J.83 Annex B (スカパー！プレミアムサービス光) の選局に対応
+* USB の切断などでチューナーのデバイスが使えなくなったときに、録画をすぐに終了
+* `ptx_ioctl.h` を[px4_drv(nanamitm)][link_px4drv_nanamitm]の定義に更新
+
 ### ISDB-C と J.83 Annex B
 
 ISDB-C と J.83 Annex B は、px4_drv の周波数を指定する選局 (`PTXT_SET_PARAMS` と `PTXT_TUNE`) で受信します。
@@ -44,8 +54,20 @@ recpt1ctl での選局の切り替えにも対応しています。
 
 ```console
 recpt1 --device /dev/sqr100video0 J83B-H004 10 a.ts
-recpt1 --device /dev/sqr100video0 ISDBC-C52_1 10 a.ts
+recpt1 --device /dev/pxmlt5video0 ISDBC-C52_1 10 a.ts
 ```
+
+J.83 Annex B は、XIT-SQR100 と[px4_drv(nanamitm)][link_px4drv_nanamitm]で、H004・H005・H007・H008 の録画、中心周波数での指定、recpt1ctl での J.83 Annex B・BS・地デジの間の切り替えを確認しました。
+ISDB-C は、実機の受信と TSMF の TS 番号での選局を確認できていません。
+
+### USB の切断時の録画の終了
+
+USB の切断などでデバイスが使えなくなると、px4_drv の `read()` は待たずに `EIO` を返します。
+STZ版とhendecarows版は 0 以下の戻り値を録画時間まで読み直し、書き出し側のスレッドが空のキューを60秒待つまでデバイスファイルを閉じません。
+px4_drv は利用者がデバイスファイルを閉じるまで USB の切断の処理を待つため、その間は機器の再接続も処理されません。
+
+このフォークでは、`read()` が `EIO` か `ENODEV` を返したときに、`Tuner read error` を表示して録画を終了します (終了コードは 1)。
+recpt1ctl での選局の切り替えでデバイスを開き直す間の `EBADF` は一時的なため、従来どおり読み直します。
 
 -----
 
@@ -82,6 +104,8 @@ Special Thanks:
 ```
 
 [link_px4drv]: https://github.com/tsukumijima/px4_drv
+[link_px4drv_nanamitm]: https://github.com/nanamitm/px4_drv
+[link_hendecarows]: https://github.com/hendecarows/recpt1
 [link_recpt1]: https://github.com/stz2012/recpt1
 [link_otya128]: https://github.com/otya128/recpt1
 [link_inilib]: https://github.com/ClecioJung/ini
