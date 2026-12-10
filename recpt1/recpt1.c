@@ -684,6 +684,8 @@ main(int argc, char **argv)
     unsigned int len;
     char *channel = NULL;
     char *dvbv5_config = NULL;
+    /* 切断などで録画を途中で終えたことを、放送方式によらず終了コードで知らせる */
+    boolean tuner_read_error = FALSE;
     char recpt1_channel[10];
 
     while((result = getopt_long(argc, argv, "br:smn:ua:H:p:d:hvli:5:",
@@ -1034,6 +1036,7 @@ main(int argc, char **argv)
             /* 切断後の EIO と ENODEV は回復しないため、読み直さずに録画を終える。選局の切り替えでデバイスを開き直す間の EBADF は一時的なため読み直す */
             if(bufptr->size < 0 && (errno == EIO || errno == ENODEV)) {
                 fprintf(stderr, "Tuner read error: %s. Stopping.\n", strerror(errno));
+                tuner_read_error = TRUE;
                 free(bufptr);
                 f_exit = TRUE;
                 enqueue(p_queue, NULL);
@@ -1124,6 +1127,6 @@ main(int argc, char **argv)
         }
 
         if(!use_http)    // http-server add
-            return 0;
+            return tuner_read_error ? 1 : 0;
     }    // http-server add
 }
