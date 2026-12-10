@@ -75,6 +75,7 @@ typedef struct {
     decoder *decoder; //invariable
     decoder_options *dopt; //invariable
     splitter *splitter; //invariable
+    char *device; /* --device で指定したデバイス。recpt1ctl で放送方式をまたいで選局し直すときに使う */
 } thread_data;
 
 extern const char *version;
@@ -88,6 +89,8 @@ int tune(char *channel, thread_data *tdata, char *device);
 int close_tuner(thread_data *tdata);
 void show_channels(void);
 ISDB_T_FREQ_CONV_TABLE *searchrecoff(char *channel);
+int tune_ptxt(int fd, const ISDB_T_FREQ_CONV_TABLE *table);
+void print_ptxt_error(int err, const ISDB_T_FREQ_CONV_TABLE *table, const char *device);
 void calc_cn(int fd, int type, boolean use_bell);
 int parse_time(char *rectimestr, int *recsec);
 void do_bell(int bell);

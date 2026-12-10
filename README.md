@@ -6,6 +6,7 @@
 * チャンネル変更時に`ioctl(PTX_SET_SYSTEM_MODE)`を実行
 * BS放送に対するTSID選局に対応
 * libdvbv5形式のISDB-Sチャンネルファイルに対応
+* ISDB-C (トランスモジュレーション方式 CATV) と J.83 Annex B (スカパー！プレミアムサービス光) の選局に対応
 
 TSIDによる選局対応は[recpt1(otya128)][link_otya128]、libdvbv5形式への対応は[ini][link_inilib]で行いました。
 
@@ -23,6 +24,27 @@ httpサーバーやrecpt1ctlでは使用できません。
 
 ```console
 recpt1 --device /dev/pxm1urvideo0 --dvbv5 /usr/local/etc/dvbv5/dvbv5_channels_isdbs.conf BS01_0 10 a.ts
+```
+
+### ISDB-C と J.83 Annex B
+
+ISDB-C と J.83 Annex B は、px4_drv の周波数を指定する選局 (`PTXT_SET_PARAMS` と `PTXT_TUNE`) で受信します。
+px4_drv で対応しているのは、ISDB-C は PX-MLT 系、J.83 Annex B は PX-MLT 系と XIT-SQR100 です。
+対応するデバイスは自動選択の一覧から選べないため、`--device` でデバイスファイルを指定します。
+
+* `ISDBC-C13` 〜 `ISDBC-C63` (CATV)、`ISDBC-1` 〜 `ISDBC-12` (VHF)、`ISDBC-13` 〜 `ISDBC-62` (UHF)
+  * 末尾の `_n` で、TSMF で1つの搬送波に多重された TS のうち、0 から数えた番号 (0〜14) の TS を選びます。省略すると TS0 です
+  * TSMF を使わない搬送波は TS0 だけで、1 以上を指定すると選局に失敗します
+* `J83B-H001` 〜 `J83B-H105`、`J83B-<中心周波数 (kHz)>`
+  * H001 は 93.25MHz で、以降 6.5MHz 刻みです (H105 は 769.25MHz)
+  * 地域によって 6.5MHz 刻みからずれた周波数で送られている搬送波は、`J83B-374950` のように中心周波数で指定します
+
+`C30` などの指定は、従来どおり地デジのパススルー (ISDB-T) の選局です。
+recpt1ctl での選局の切り替えにも対応しています。
+
+```console
+recpt1 --device /dev/sqr100video0 J83B-H004 10 a.ts
+recpt1 --device /dev/sqr100video0 ISDBC-C52_1 10 a.ts
 ```
 
 -----

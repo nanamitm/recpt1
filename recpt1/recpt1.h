@@ -6,6 +6,10 @@
 #define NUM_ISDB_T_DEV  128
 #define CHTYPE_SATELLITE    0        /* satellite digital */
 #define CHTYPE_GROUND       1        /* terrestrial digital */
+/* ISDB-C と J.83 Annex B は PTX_SET_CHANNEL では選べないため、周波数を指定する PTXT の ioctl で選局する */
+#define CHTYPE_ISDBC        2        /* ISDB-C (トランスモジュレーション方式 CATV) */
+#define CHTYPE_J83B         3        /* J.83 Annex B (スカパー！プレミアムサービス光) */
+#define IS_PTXT_CHTYPE(type) ((type) == CHTYPE_ISDBC || (type) == CHTYPE_J83B)
 #define MAX_QUEUE           8192
 #define MAX_READ_SIZE       (188 * 87) /* 188*87=16356 splitterが188アライメントを期待しているのでこの数字とする*/
 #define WRITE_SIZE          (1024 * 1024 * 2)
