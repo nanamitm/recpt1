@@ -34,7 +34,10 @@ recpt1 --device /dev/pxm1urvideo0 --dvbv5 /usr/local/etc/dvbv5/dvbv5_channels_is
 
 * ISDB-C (トランスモジュレーション方式 CATV) と J.83 Annex B (スカパー！プレミアムサービス光) の選局に対応
 * USB の切断などでチューナーのデバイスが使えなくなったときに、録画をすぐに終了
+* recpt1ctl での選局の切り替えに失敗したときに、録画を終了 (終了コード 1)
+* recpt1ctl での選局の切り替え中に、`read()` を待たずに繰り返さないように変更
 * `ptx_ioctl.h` を[px4_drv(nanamitm)][link_px4drv_nanamitm]の定義に更新
+* 実機なしで動かせる試験と、GitHub Actions でのビルドと試験を追加
 
 ### ISDB-C と J.83 Annex B
 
@@ -68,6 +71,32 @@ px4_drv は利用者がデバイスファイルを閉じるまで USB の切断�
 
 このフォークでは、`read()` が `EIO` か `ENODEV` を返したときに、`Tuner read error` を表示して録画を終了し、放送方式によらず終了コード 1 で終わります。
 recpt1ctl での選局の切り替えでデバイスを開き直す間の `EBADF` は一時的なため、従来どおり読み直します。
+
+### recpt1ctl での選局の切り替え
+
+選局の切り替えでは、受信を止めてから選局し直します。
+STZ版とhendecarows版は、選局 (信号のない搬送波など) や受信の再開に失敗すると、受信が止まったまま録画時間の終わりまで何も書き出さず、終了コード 0 で終わります。
+このフォークでは、失敗したときに `Channel change failed. Stopping.` を表示して録画を終了し、終了コード 1 で終わります。
+指定したチャンネル名が誤っている場合 (`Invalid Channel`) は、受信を止める前に判断できるため、従来どおり元のチャンネルの録画を続けます。
+
+受信を止めている間、`read()` は待たずに 0 を返します。
+STZ版とhendecarows版は待たずに読み直すため、切り替えのたびに毎秒数万回の `read()` を繰り返して CPU を使います。
+このフォークでは、0 以下が返ったときに 2ms 待ってから読み直します。
+
+### 試験
+
+`test/run_tests.sh` は、実機なしで次の内容を確かめます。
+GitHub Actions は push と pull request のたびに、Ubuntu でビルドしてこの試験を実行します。
+
+* `test/channel_test.c`: ISDB-C、J.83 Annex B、地上デジタル、BS/CS のチャンネル名から求める放送方式と周波数
+* `test/fakeptx.c`: px4_drv のデバイスファイルの `ioctl()` と `read()` の戻り値を真似る `LD_PRELOAD` ライブラリで、録画、未ロックの搬送波、TSMF の TS の不在、USB の切断 (`EIO`)、recpt1ctl での選局の切り替えと失敗、放送方式をまたぐ開き直し、受信停止中の `read()` の回数を確かめます
+
+```sh
+cd recpt1 && ./autogen.sh && ./configure && make && cd ..
+sh test/run_tests.sh
+```
+
+偽のデバイスは px4_drv の戻り値の契約だけを真似るため、信号の品質、TS の内容、ドライバーの競合は実機で確かめる必要があります。
 
 -----
 
